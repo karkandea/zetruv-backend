@@ -114,7 +114,7 @@ namespace Zetruv.Api.Features.Home
             if (!ValidHeroLinks(request))
                 return BadRequest(new { message = "CTA URLs must be local paths or HTTPS URLs, with paired labels." });
             if (!await ValidHeroImage(request, cancellationToken))
-                return BadRequest(new { message = "Gambar banner belum valid. Unggah gambar dari halaman Banner sebelum menayangkan." });
+                return BadRequest(new { message = "Banner desktop dan mobile wajib diunggah dan valid." });
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             // Serialize concurrent CMS inserts so the stored banner quota is deterministic.
             await db.Database.ExecuteSqlRawAsync(
@@ -154,7 +154,7 @@ namespace Zetruv.Api.Features.Home
             if (!ValidHeroLinks(request))
                 return BadRequest(new { message = "CTA URLs must be local paths or HTTPS URLs, with paired labels." });
             if (!await ValidHeroImage(request, cancellationToken))
-                return BadRequest(new { message = "Gambar banner tidak valid. Unggah ulang gambar sebelum menayangkan." });
+                return BadRequest(new { message = "Banner desktop dan mobile wajib diunggah dan valid." });
             Apply(hero, request);
             await db.SaveChangesAsync(cancellationToken);
 
@@ -224,9 +224,8 @@ namespace Zetruv.Api.Features.Home
 
         private async Task<bool> ValidHeroImage(UpsertHeroRequest request, CancellationToken cancellationToken)
         {
-            if (!request.IsActive) return true; // Hidden drafts and legacy images can be repaired.
             return await ValidImageUrl(request.ImageUrl, cancellationToken) &&
-                (string.IsNullOrWhiteSpace(request.MobileImageUrl) || await ValidImageUrl(request.MobileImageUrl, cancellationToken));
+                await ValidImageUrl(request.MobileImageUrl, cancellationToken);
         }
 
         private async Task<bool> ValidImageUrl(string? value, CancellationToken cancellationToken)

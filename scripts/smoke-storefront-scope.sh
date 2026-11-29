@@ -82,7 +82,7 @@ check(api('GET','/api/v1/me/recent-purchases'),401)
 check(api('GET','/api/v1/me/cart',token=admin),401)
 assert check(api('GET','/api/v1/homepage'),200)['recentlyPurchased']==[]
 # Hero: total capacity counts inactive records, and invalid URLs cannot be stored.
-hero={'title':'Test','subtitle':'Test subtitle','imageUrl':'https://example.test/hero.png','primaryCtaLabel':'Shop','primaryCtaUrl':'/search','secondaryCtaLabel':None,'secondaryCtaUrl':None,'isActive':False,'sortOrder':0,'startsAt':None,'endsAt':None}
+hero={'title':'Test','subtitle':'Test subtitle','imageUrl':'https://example.test/hero.png','mobileImageUrl':'https://example.test/hero-mobile.png','primaryCtaLabel':'Shop','primaryCtaUrl':'/search','secondaryCtaLabel':None,'secondaryCtaUrl':None,'isActive':False,'sortOrder':0,'startsAt':None,'endsAt':None}
 check(api('POST','/api/v1/cms/homepage/heroes',hero),401)
 check(api('POST','/api/v1/cms/homepage/heroes',{**hero,'primaryCtaUrl':'javascript:alert(1)'},admin),400)
 for i in range(50):
