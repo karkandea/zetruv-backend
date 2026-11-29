@@ -25,20 +25,28 @@ public sealed class CatalogService(ZetruvDbContext db)
                 x.SortOrder))
             .ToListAsync(cancellationToken);
 
+    private IQueryable<Game> PublicGamesQuery(bool popularOnly, ProductKind? kind)
+    {
+        var query = db.Games.AsNoTracking().Where(x => x.IsActive);
+        if (popularOnly) query = query.Where(x => x.IsPopular);
+        if (kind.HasValue)
+        {
+            var products = PublicProductsQuery().Where(p => p.Kind == kind.Value);
+            query = query.Where(g => products.Any(p => p.GameId == g.Id));
+        }
+        return query;
+    }
+
+    public Task<int> CountGamesAsync(bool popularOnly = false, ProductKind? kind = null, CancellationToken ct = default)
+        => PublicGamesQuery(popularOnly, kind).CountAsync(ct);
+
     public async Task<IReadOnlyList<GameResponse>> GetGamesAsync(
         bool popularOnly = false,
         int limit = 100,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ProductKind? kind = null)
     {
-        var query = db.Games
-            .AsNoTracking()
-            .Where(x => x.IsActive);
-
-        if (popularOnly)
-        {
-            query = query.Where(x => x.IsPopular);
-        }
-
+        var query = PublicGamesQuery(popularOnly, kind);
         return await query
             .OrderByDescending(x => x.IsPopular)
             .ThenBy(x => x.SortOrder)
@@ -73,9 +81,7 @@ public sealed class CatalogService(ZetruvDbContext db)
 
     public async Task<IReadOnlyList<GameServiceCard>> GetServiceGamesAsync(ProductKind kind, int limit, CancellationToken ct)
     {
-        var products = GameServiceProducts();
-        var games = await db.Games.AsNoTracking()
-            .Where(g => g.IsActive && products.Any(p => p.GameId == g.Id && p.Kind == kind))
+        var games = await PublicGamesQuery(false, kind)
             .OrderByDescending(g => g.IsPopular).ThenBy(g => g.SortOrder).ThenBy(g => g.Name).ThenBy(g => g.Id)
             .Take(Math.Clamp(limit, 1, 50)).ToListAsync(ct);
         var ids = games.Select(g => g.Id).ToArray();
