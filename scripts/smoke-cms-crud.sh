@@ -229,13 +229,13 @@ python3 -c 'import json,sys; x=json.loads(sys.argv[1]); assert x["name"]=="CMS C
 echo 'PASS: promotion create-update validation + public flash-sale projection'
 
 echo '=== HOMEPAGE CRUD ==='
-HERO=$(curl -fsS -X POST "$BASE/api/v1/cms/homepage/heroes" "${AUTH[@]}"   -d '{"title":"CMS CRUD Hero","subtitle":"Initial subtitle","imageUrl":"https://example.test/hero-banner.png","primaryCtaLabel":"Shop","primaryCtaUrl":"/shop","secondaryCtaLabel":null,"secondaryCtaUrl":null,"isActive":true,"sortOrder":91,"startsAt":null,"endsAt":null}')
+HERO=$(curl -fsS -X POST "$BASE/api/v1/cms/homepage/heroes" "${AUTH[@]}"   -d '{"title":"CMS CRUD Hero","subtitle":"Initial subtitle","imageUrl":"https://example.test/hero-banner.png","mobileImageUrl":"https://example.test/hero-mobile.png","primaryCtaLabel":"Shop","primaryCtaUrl":"/shop","secondaryCtaLabel":null,"secondaryCtaUrl":null,"isActive":true,"sortOrder":91,"startsAt":null,"endsAt":null}')
 HERO_ID=$(extract_id <<<"$HERO")
 
 BAD_HERO=$(curl -sS -o /tmp/zetruv-cms-crud-bad-hero.json -w '%{http_code}'   -X POST "$BASE/api/v1/cms/homepage/heroes" "${AUTH[@]}"   -d '{"title":"Bad Hero","subtitle":"Bad","imageUrl":"https://example.test/bad.png","primaryCtaLabel":null,"primaryCtaUrl":null,"secondaryCtaLabel":null,"secondaryCtaUrl":null,"isActive":true,"sortOrder":92,"startsAt":"2030-01-02T00:00:00Z","endsAt":"2030-01-01T00:00:00Z"}')
 [[ "$BAD_HERO" == 400 ]]
 
-HERO_UP=$(curl -sS -o /tmp/zetruv-cms-crud-hero-up.json -w '%{http_code}'   -X PUT "$BASE/api/v1/cms/homepage/heroes/$HERO_ID" "${AUTH[@]}"   -d '{"title":"CMS CRUD Hero Updated","subtitle":"Updated subtitle","imageUrl":"https://example.test/hero-banner2.png","primaryCtaLabel":"Explore","primaryCtaUrl":"/explore","secondaryCtaLabel":null,"secondaryCtaUrl":null,"isActive":true,"sortOrder":90,"startsAt":null,"endsAt":null}')
+HERO_UP=$(curl -sS -o /tmp/zetruv-cms-crud-hero-up.json -w '%{http_code}'   -X PUT "$BASE/api/v1/cms/homepage/heroes/$HERO_ID" "${AUTH[@]}"   -d '{"title":"CMS CRUD Hero Updated","subtitle":"Updated subtitle","imageUrl":"https://example.test/hero-banner2.png","mobileImageUrl":"https://example.test/hero-mobile2.png","primaryCtaLabel":"Explore","primaryCtaUrl":"/explore","secondaryCtaLabel":null,"secondaryCtaUrl":null,"isActive":true,"sortOrder":90,"startsAt":null,"endsAt":null}')
 [[ "$HERO_UP" == 200 ]]
 
 SECTIONS=$(curl -fsS "$BASE/api/v1/cms/homepage/sections" "${AUTH[@]}")

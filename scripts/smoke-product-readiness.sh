@@ -84,6 +84,11 @@ for kind in ['TopUpGame','TopUpLogin','GameVoucher','Joki','Merchandise','GameAc
     if kind=='GameVoucher':
         assert not checkmap(id)['voucher']['passed']
         call('/catalog/products/'+id+'/variants/'+variant+'/voucher-codes','POST',dict(codes=['QA-VOUCHER-123']),200)
+    if kind!='Merchandise':
+        assert not checkmap(id)['desktop']['passed'] and not checkmap(id)['mobile']['passed']
+        assert publish(id,draft,409)['code']=='PRODUCT_NOT_READY'
+        draft.update(heroDesktopUrl='https://example.test/desktop.webp',heroMobileUrl='https://example.test/mobile.webp')
+        call('/catalog/products/'+id,'PUT',draft,204)
     r=checks(id);assert r['canPublish'],(kind,r)
     assert not next(c for c in r['checks'] if c['key']=='thumbnail')['blocking']
     publish(id,draft)

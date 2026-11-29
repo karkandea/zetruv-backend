@@ -124,7 +124,7 @@ python3 - <<'PY'
 import json
 image=json.load(open('/tmp/zetruv-banner-upload.json'))['url']
 with open('/tmp/zetruv-banner-hero.json','w') as f:
-    json.dump({'title':'Banner smoke', 'subtitle':'Safe image', 'imageUrl':image, 'isActive':True, 'sortOrder':10},f)
+    json.dump({'title':'Banner smoke', 'subtitle':'Safe image', 'imageUrl':image, 'mobileImageUrl':image, 'isActive':True, 'sortOrder':10},f)
 PY
 CODE=$(curl -sS -o /tmp/zetruv-banner-hero-result.json -w '%{http_code}' -X POST "http://127.0.0.1:$API/api/v1/cms/homepage/heroes" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data-binary @/tmp/zetruv-banner-hero.json)
 [[ "$CODE" == 201 ]] || { echo "Banner create failed: $CODE"; exit 1; }
@@ -184,15 +184,17 @@ assert icon['sizeBytes']<=100*1024
 desktop=upload('banner','bannerDesktop',2400,600,201)
 mobile=upload('banner','bannerMobile',1080,1080,201)
 hero=dict(title='Responsive QA',subtitle='Mobile art',imageUrl=desktop['url'],mobileImageUrl=mobile['url'],isActive=True,sortOrder=0)
+req('/cms/homepage/heroes','POST',{**hero,'mobileImageUrl':''},400)
 h=req('/cms/homepage/heroes','POST',hero,201);hid=h['id']
 public=req('/homepage')
 assert any(x['id']==hid and x['mobileImageUrl']==mobile['url'] for x in public['heroes'])
 req('/cms/media/'+mobile['id'],'DELETE',expected=409)
-hero.pop('mobileImageUrl');req('/cms/homepage/heroes/'+hid,'PUT',hero,200)
+hero.pop('mobileImageUrl');req('/cms/homepage/heroes/'+hid,'PUT',hero,400)
 assert any(x['id']==hid and x['mobileImageUrl']==mobile['url'] for x in req('/homepage')['heroes'])
-hero['mobileImageUrl']='';req('/cms/homepage/heroes/'+hid,'PUT',hero,200)
-req('/cms/media/'+mobile['id'],'DELETE',expected=204)
+hero['mobileImageUrl']='';req('/cms/homepage/heroes/'+hid,'PUT',hero,400)
+req('/cms/media/'+mobile['id'],'DELETE',expected=409)
 req('/cms/homepage/heroes/'+hid,'DELETE',expected=204)
+req('/cms/media/'+mobile['id'],'DELETE',expected=204)
 req('/cms/media/'+desktop['id'],'DELETE',expected=204)
 for p in [icon]:req('/cms/media/'+p['id'],'DELETE',expected=204)
 d=upload('catalog','desktop',1920,480,201);m=upload('catalog','mobile',1080,600,201)

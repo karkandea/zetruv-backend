@@ -39,8 +39,12 @@ public sealed class ProductReadinessService(ZetruvDbContext db, AutoIdRuntimePro
         Add("thumbnail", "Gambar katalog", "images", !string.IsNullOrWhiteSpace(p.ThumbnailUrl) || !string.IsNullOrWhiteSpace(game?.ImageUrl), false,
             "Tambahkan thumbnail produk atau logo game agar kartu katalog memiliki gambar.");
         if (p.Kind != ProductKind.Merchandise)
-            Add("mobile", "Background mobile", "images", !string.IsNullOrWhiteSpace(p.HeroMobileUrl), false,
-                "Opsional: unggah background mobile untuk tampilan yang lebih sesuai.");
+        {
+            Add("desktop", "Background desktop", "images", !string.IsNullOrWhiteSpace(p.HeroDesktopUrl), true,
+                "Unggah background desktop 1920 × 480 px sebelum publish.");
+            Add("mobile", "Background mobile", "images", !string.IsNullOrWhiteSpace(p.HeroMobileUrl), true,
+                "Unggah background mobile 1080 × 600 px sebelum publish.");
+        }
 
         var variants = p.Variants.Where(v => v.IsActive).ToList();
         Add("variants", "Varian aktif", "variants", variants.Count > 0, true, "Tambahkan minimal satu varian aktif.");
