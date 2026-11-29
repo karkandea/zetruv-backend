@@ -61,7 +61,7 @@ public sealed class HomepageService(
             cancellationToken);
         var popularGames = await catalogService.GetGamesAsync(
             popularOnly: true,
-            Limit(limits, "popular_games", 10),
+            Math.Max(10, Limit(limits, "popular_games", 10)),
             cancellationToken);
         // Personal purchase history is only available from the authenticated /api/v1/me endpoint.
         // Never disclose global customer activity in a public, cacheable homepage response.
@@ -94,6 +94,11 @@ public sealed class HomepageService(
             merchandise,
             latestArticles)
         {
+            GameCounts = new HomepageGameCounts(
+                await catalogService.CountGamesAsync(kind: ProductKind.TopUpGame, ct: cancellationToken),
+                await catalogService.CountGamesAsync(kind: ProductKind.GameItem, ct: cancellationToken),
+                await catalogService.CountGamesAsync(kind: ProductKind.TopUpLogin, ct: cancellationToken),
+                await catalogService.CountGamesAsync(popularOnly: true, ct: cancellationToken)),
             TopUpGames = await catalogService.GetServiceGamesAsync(ProductKind.TopUpGame, 10, cancellationToken),
             ItemGames = await catalogService.GetServiceGamesAsync(ProductKind.GameItem, 10, cancellationToken),
             TopUpLoginGames = await catalogService.GetServiceGamesAsync(ProductKind.TopUpLogin, 10, cancellationToken)

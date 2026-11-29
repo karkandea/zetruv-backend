@@ -58,6 +58,8 @@ public sealed record SectionResponse(
     string? CtaUrl,
     int ItemLimit);
 
+public sealed record HomepageGameCounts(int TopUpGames, int ItemGames, int TopUpLoginGames, int PopularGames);
+
 public sealed record HomepageResponse(
     IReadOnlyList<HeroResponse> Heroes,
     IReadOnlyList<SectionResponse> Sections,
@@ -70,6 +72,7 @@ public sealed record HomepageResponse(
     IReadOnlyList<ProductListItemResponse> Merchandise,
     IReadOnlyList<ArticleListItemResponse> LatestArticles)
 {
+    public HomepageGameCounts GameCounts { get; init; } = new(0, 0, 0, 0);
     public IReadOnlyList<GameServiceCard> TopUpGames { get; init; } = [];
     public IReadOnlyList<GameServiceCard> ItemGames { get; init; } = [];
     public IReadOnlyList<GameServiceCard> TopUpLoginGames { get; init; } = [];

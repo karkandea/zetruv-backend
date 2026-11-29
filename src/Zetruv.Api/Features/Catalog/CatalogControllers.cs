@@ -21,8 +21,9 @@ public sealed class CatalogController(CatalogService catalogService) : Controlle
     public async Task<ActionResult<IReadOnlyList<GameResponse>>> GetGames(
         [FromQuery] bool popularOnly,
         [FromQuery] int limit = 100,
+        [FromQuery] ProductKind? kind = null,
         CancellationToken cancellationToken = default) =>
-        Ok(await catalogService.GetGamesAsync(popularOnly, limit, cancellationToken));
+        Ok(await catalogService.GetGamesAsync(popularOnly, limit, cancellationToken, kind));
 
     [HttpGet("products")]
     public async Task<ActionResult<ProductPageResponse>> GetProducts(

@@ -160,6 +160,9 @@ h=get('/homepage')
 assert [x['game']['slug'] for x in h['topUpGames']]==['mobile-legends'],h['topUpGames']
 assert [x['game']['slug'] for x in h['topUpLoginGames']]==['genshin-impact']
 assert [x['game']['slug'] for x in h['itemGames']]==['genshin-impact']
+assert h['gameCounts']['itemGames']==1 and h['gameCounts']['topUpGames']==1 and h['gameCounts']['topUpLoginGames']==1
+assert get('/catalog/games?kind=GameAccount')==[]
+assert [x['slug'] for x in get('/catalog/games?kind=GameItem')]==['genshin-impact']
 rows=get('/catalog/products?game=genshin-impact&kind=Joki&pageSize=1')
 assert rows['totalItems']==2 and rows['totalPages']==2 and len(rows['items'])==1
 assert rows['items'][0]['gameSlug']=='genshin-impact'
@@ -173,7 +176,39 @@ base=os.environ['DISCOVERY_API']
 with urllib.request.urlopen(base+'/catalog/products/genshin-impact') as r: p=json.load(r)
 assert 'GameItem' not in [x['kind'] for x in p['availableCategories']]
 with urllib.request.urlopen(base+'/homepage') as r: h=json.load(r)
-assert not h['itemGames']
+assert not h['itemGames'] and h['gameCounts']['itemGames']==0
+with urllib.request.urlopen(base+'/catalog/games?kind=GameItem') as r: assert json.load(r)==[]
 PYTEST
+echo '=== HOMEPAGE COUNT AND ACCOUNT CATALOG PARITY ==='
+docker exec -i "$C" psql -v ON_ERROR_STOP=1 -U zetruv -d "$DB" <<'SQL'
+INSERT INTO games ("Id","Name","Slug","IsActive","IsPopular","SortOrder","CreatedAt","UpdatedAt")
+SELECT gen_random_uuid(), 'QA Popular '||i, 'qa-popular-'||i, TRUE, TRUE, 100+i, NOW(), NOW() FROM generate_series(1,9) i;
+INSERT INTO products ("Id","CategoryId","GameId","Name","Slug","Kind","FulfillmentMethod","RequiresGameAccountValidation","IsActive","IsFeatured","SortOrder","CreatedAt","UpdatedAt")
+VALUES ('a2000000-0000-0000-0000-000000000013',(SELECT "Id" FROM catalog_categories WHERE "Kind"='GameAccount' LIMIT 1),'a1000000-0000-0000-0000-000000000001','QA Account','qa-account','GameAccount','MANUAL',FALSE,TRUE,FALSE,0,NOW(),NOW());
+INSERT INTO product_variants ("Id","ProductId","Name","Sku","Price","StockQuantity","IsActive","SortOrder","CreatedAt","UpdatedAt")
+VALUES ('a3000000-0000-0000-0000-000000000013','a2000000-0000-0000-0000-000000000013','QA Account','QA-ACCOUNT1',10000,1,TRUE,0,NOW(),NOW());
+SQL
+python3 - <<'PYTEST'
+import json,os,urllib.request
+base=os.environ['DISCOVERY_API']
+def get(path):
+    with urllib.request.urlopen(base+path) as r:return json.load(r)
+h=get('/homepage')
+assert h['gameCounts']['popularGames']==11 and len(h['popularGames'])==10,h['gameCounts']
+assert [x['slug'] for x in get('/catalog/games?kind=GameAccount')]==['genshin-impact']
+assert [x['slug'] for x in h['gameAccounts']]==['qa-account']
+assert get('/catalog/products?kind=GameAccount')['totalItems']==1
+PYTEST
+docker exec -i "$C" psql -v ON_ERROR_STOP=1 -U zetruv -d "$DB" <<'SQL'
+UPDATE products SET "IsActive"=false WHERE "Id"='a2000000-0000-0000-0000-000000000013';
+SQL
+python3 - <<'PYTEST'
+import json,os,urllib.request
+base=os.environ['DISCOVERY_API']
+for path,key in [('/homepage','gameAccounts'),('/catalog/products?kind=GameAccount','items'),('/catalog/games?kind=GameAccount',None)]:
+    with urllib.request.urlopen(base+path) as r:d=json.load(r)
+    assert not (d[key] if key else d)
+PYTEST
+echo 'PASS: true count exceeds capped preview; account game list and homepage agree on publish/unpublish'
 echo 'PASS: grouped homepage games, exact category routing, inactive exclusion and dynamic removal'
 echo 'PASS: catalog search + public gating + promo-aware PDP + checkout price parity'
