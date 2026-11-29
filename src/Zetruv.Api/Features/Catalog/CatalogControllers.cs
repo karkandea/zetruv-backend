@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Zetruv.Api.Features.Auth;
+using Zetruv.Api.Features.Orders;
 using Zetruv.Api.Persistence;
 
 namespace Zetruv.Api.Features.Catalog;
@@ -78,6 +79,54 @@ public sealed class CatalogController(CatalogService catalogService) : Controlle
 [Route("api/v1/cms/catalog")]
 public sealed class CmsCatalogController(ZetruvDbContext db, CatalogService catalogService, ProductReadinessService readiness) : ControllerBase
 {
+    // Snapshot for administrative confirmation only; no order mutation or customer PII.
+    [HttpGet("{kind}/{id:guid}/deactivation-impact")]
+    public async Task<IActionResult> DeactivationImpact(string kind, Guid id, CancellationToken ct)
+    {
+        var products = db.Products.AsNoTracking();
+        var variants = db.ProductVariants.AsNoTracking();
+        switch (kind)
+        {
+            case "categories":
+                if (!await db.CatalogCategories.AnyAsync(x => x.Id == id, ct)) return NotFound();
+                products = products.Where(x => x.CategoryId == id);
+                break;
+            case "games":
+                if (!await db.Games.AnyAsync(x => x.Id == id, ct)) return NotFound();
+                products = products.Where(x => x.GameId == id);
+                break;
+            case "products":
+                if (!await products.AnyAsync(x => x.Id == id, ct)) return NotFound();
+                products = products.Where(x => x.Id == id);
+                break;
+            case "variants":
+                var productId = await variants.Where(x => x.Id == id).Select(x => (Guid?)x.ProductId).SingleOrDefaultAsync(ct);
+                if (productId is null) return NotFound();
+                products = products.Where(x => x.Id == productId.Value);
+                variants = variants.Where(x => x.Id == id);
+                break;
+            default: return NotFound();
+        }
+        var productIds = products.Select(x => x.Id);
+        variants = variants.Where(x => productIds.Contains(x.ProductId));
+        var variantIds = variants.Select(x => x.Id);
+        var items = db.OrderItems.AsNoTracking().Where(x =>
+            (x.Order.Status == OrderStatus.Pending || x.Order.Status == OrderStatus.Processing) &&
+            (x.Order.PaymentStatus == PaymentStatus.Pending || x.Order.PaymentStatus == PaymentStatus.Paid));
+        items = kind == "variants"
+            ? items.Where(x => x.ProductVariantId.HasValue && variantIds.Contains(x.ProductVariantId.Value))
+            : items.Where(x => (x.ProductId.HasValue && productIds.Contains(x.ProductId.Value)) ||
+                               (x.ProductVariantId.HasValue && variantIds.Contains(x.ProductVariantId.Value)));
+        return Ok(new {
+            productCount = await products.CountAsync(ct),
+            activeProductCount = await products.CountAsync(x => x.IsActive, ct),
+            activeVariantCount = await variants.CountAsync(x => x.IsActive, ct),
+            openOrderCount = await items.Select(x => x.OrderId).Distinct().CountAsync(ct),
+            paidOpenOrderCount = await items.Where(x => x.Order.PaymentStatus == PaymentStatus.Paid).Select(x => x.OrderId).Distinct().CountAsync(ct),
+            checkedAt = DateTimeOffset.UtcNow
+        });
+    }
+
     [HttpGet("categories")]
     public async Task<IActionResult> GetCategories(CancellationToken cancellationToken) =>
         Ok(await db.CatalogCategories

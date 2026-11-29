@@ -230,6 +230,17 @@ target_order_lines=subprocess.check_output([
 assert target_order_lines=='2'
 cms_order=check(api('GET',f'/api/v1/cms/orders/{target_order["id"]}',token=admin),200)
 target_items=[x for x in cms_order['items'] if x['productVariantId']==target_vid]
+for scope,impact_id in [('products',target_pid),('variants',target_vid),('games',target_game_id)]:
+    url=f'/api/v1/cms/catalog/{scope}/{impact_id}/deactivation-impact'
+    check(api('GET',url),401)
+    assert api('GET',url,token=first)[0] in (401,403)
+    impact=check(api('GET',url,token=admin),200)
+    assert impact['openOrderCount']==1 and impact['paidOpenOrderCount']==0,impact
+    assert impact['activeVariantCount']==1,impact
+    assert 'checkedAt' in impact and set(impact)=={'productCount','activeProductCount','activeVariantCount','openOrderCount','paidOpenOrderCount','checkedAt'},impact
+check(api('GET','/api/v1/cms/catalog/products/00000000-0000-0000-0000-000000000001/deactivation-impact',token=admin),404)
+print('PASS: protected catalog impact counts distinct open orders, no customer data')
+
 assert len(target_items)==2,target_items
 assert {x['accountTarget']['accountDisplayName'] for x in target_items}=={'AlphaTarget','BetaTarget'}
 assert {x['accountTarget']['fields']['user_id'] for x in target_items}=={'10001','10002'}
