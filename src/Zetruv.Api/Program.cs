@@ -88,6 +88,17 @@ builder.Services.AddRateLimiter(options =>
                 AutoReplenishment = true
             }));
 
+    options.AddPolicy("admin-auth", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(15),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+
     options.AddPolicy("customer-auth", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: (httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown")
@@ -225,6 +236,49 @@ builder.Services
             IssuerSigningKey = new SymmetricSecurityKey(
                 Encoding.UTF8.GetBytes(jwtOptions.Key)),
             ClockSkew = TimeSpan.FromMinutes(1)
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                if (context.Request.Path.StartsWithSegments(AdminAuthConstants.SessionPath) &&
+                    !context.Request.Headers.ContainsKey("Authorization") &&
+                    context.Request.Cookies.TryGetValue(AdminAuthConstants.SessionCookie, out var cookieToken))
+                {
+                    context.Token = cookieToken;
+                }
+                return Task.CompletedTask;
+            },
+            OnTokenValidated = async context =>
+            {
+                var principal = context.Principal;
+                var subject = principal?.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value
+                    ?? principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                var email = principal?.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Email)?.Value
+                    ?? principal?.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value;
+                var role = principal?.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
+
+                if (!Guid.TryParse(subject, out var adminId) ||
+                    string.IsNullOrWhiteSpace(email) ||
+                    string.IsNullOrWhiteSpace(role))
+                {
+                    context.Fail("Invalid CMS admin session.");
+                    return;
+                }
+
+                var db = context.HttpContext.RequestServices.GetRequiredService<ZetruvDbContext>();
+                var admin = await db.AdminUsers.AsNoTracking()
+                    .Where(user => user.Id == adminId)
+                    .Select(user => new { user.Email, user.Role, user.IsActive })
+                    .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
+
+                if (admin is null || !admin.IsActive ||
+                    !string.Equals(admin.Email, email, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(admin.Role, role, StringComparison.Ordinal))
+                {
+                    context.Fail("CMS admin account is inactive or its permissions changed.");
+                }
+            }
         };
     })
     .AddJwtBearer(CustomerAuthConstants.Scheme, options =>
