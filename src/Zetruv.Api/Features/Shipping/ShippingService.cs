@@ -11,15 +11,17 @@ namespace Zetruv.Api.Features.Shipping;
 public sealed record CreateShippingQuotesResult(
     CreateShippingQuotesResponse? Response,
     string? Error,
-    bool IsConfigurationError = false)
+    bool IsConfigurationError = false,
+    bool IsUnavailable = false)
 {
     public static CreateShippingQuotesResult Success(CreateShippingQuotesResponse response) =>
         new(response, null);
 
     public static CreateShippingQuotesResult Failure(
         string error,
-        bool isConfigurationError = false) =>
-        new(null, error, isConfigurationError);
+        bool isConfigurationError = false,
+        bool isUnavailable = false) =>
+        new(null, error, isConfigurationError, isUnavailable);
 }
 
 public sealed class ShippingService(
@@ -124,13 +126,26 @@ public sealed class ShippingService(
                 isConfigurationError: true);
         }
 
-        var providerRates = await provider.QuoteAsync(
-            new ShippingProviderQuoteRequest(
-                (int)totalWeightGrams,
-                address.City,
-                address.Province,
-                address.PostalCode),
-            cancellationToken);
+        IReadOnlyList<ShippingProviderRate> providerRates;
+        try
+        {
+            providerRates = await provider.QuoteAsync(
+                new ShippingProviderQuoteRequest(
+                    (int)totalWeightGrams,
+                    address.City,
+                    address.Province,
+                    address.PostalCode,
+                    address.District,
+                    address.Subdistrict),
+                cancellationToken);
+        }
+        catch (ShippingProviderException exception)
+        {
+            return CreateShippingQuotesResult.Failure(
+                exception.Message,
+                isConfigurationError: exception.IsConfigurationError,
+                isUnavailable: true);
+        }
 
         if (providerRates.Count == 0)
         {
@@ -166,7 +181,7 @@ public sealed class ShippingService(
                 RecipientName = address.RecipientName,
                 Phone = address.Phone,
                 AddressLine1 = address.AddressLine1,
-                AddressLine2 = address.AddressLine2,
+                AddressLine2 = FormatAddressLine2(address.AddressLine2, address.Subdistrict),
                 District = address.District,
                 City = address.City,
                 Province = address.Province,
@@ -289,6 +304,7 @@ public sealed class ShippingService(
         var city = Clean(address.City);
         var province = Clean(address.Province);
         var postalCode = Clean(address.PostalCode);
+        var subdistrict = Clean(address.Subdistrict);
 
         if (recipientName is null || phone is null || addressLine1 is null ||
             district is null || city is null || province is null || postalCode is null)
@@ -304,7 +320,16 @@ public sealed class ShippingService(
             district,
             city,
             province,
-            postalCode);
+            postalCode,
+            subdistrict);
+    }
+
+    private static string? FormatAddressLine2(string? addressLine2, string? subdistrict)
+    {
+        var parts = new[] { Clean(addressLine2), Clean(subdistrict) is { } area ? $"Kelurahan {area}" : null }
+            .Where(x => !string.IsNullOrWhiteSpace(x));
+        var combined = string.Join(" · ", parts);
+        return combined.Length == 0 ? null : combined;
     }
 
     private static string? Clean(string? value) =>
@@ -327,7 +352,7 @@ public sealed class ShippingController(ShippingService shippingService) : Contro
             return Ok(result.Response);
         }
 
-        if (result.IsConfigurationError)
+        if (result.IsConfigurationError || result.IsUnavailable)
         {
             return StatusCode(
                 StatusCodes.Status503ServiceUnavailable,
