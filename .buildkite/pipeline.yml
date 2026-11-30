@@ -1,4 +1,5 @@
 # Hosted Buildkite pilot for Zetruv Backend.
+# GitHub push webhook smoke test: 2026-11-30.
 # Build/test only: no deployment, no production credentials, no VPS access.
 # Integration smoke suite and deploy remain on the existing Woodpecker/self-hosted path.
 agents:
