@@ -101,6 +101,7 @@ public sealed class KomerceShippingCostProvider(
                 var serviceName = string.Join(" · ",
                     new[] { courierName, service, description }
                         .Where(value => !string.IsNullOrWhiteSpace(value)));
+                if (serviceName.Length > 120) serviceName = serviceName[..120];
                 var (etaMin, etaMax) = ParseEta(ReadString(item, "etd"));
 
                 rates.Add(new ShippingProviderRate(
