@@ -16,18 +16,29 @@ steps:
     command: |
       set -euo pipefail
 
-      export DOTNET_ROOT="$HOME/.dotnet"
-      export PATH="$DOTNET_ROOT:$PATH"
+      echo "=== HOSTED RUNNER DIAGNOSTICS ==="
+      echo "Branch: ${BUILDKITE_BRANCH:-unknown}"
+      echo "Commit: ${BUILDKITE_COMMIT:-unknown}"
+      echo "Workspace: $PWD"
+      uname -a
+      df -h .
+      echo "dotnet binary: $(command -v dotnet || echo not-installed)"
+      if command -v dotnet >/dev/null 2>&1; then dotnet --list-sdks || true; fi
+      echo "curl binary: $(command -v curl || echo not-installed)"
 
       if ! command -v dotnet >/dev/null 2>&1 || ! dotnet --list-sdks | grep -Eq '^10\.'; then
         echo "Installing .NET 10 SDK on the ephemeral hosted runner..."
-        curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
-        bash /tmp/dotnet-install.sh --channel 10.0 --install-dir "$DOTNET_ROOT"
+        export DOTNET_ROOT="$HOME/.dotnet"
+        mkdir -p "$DOTNET_ROOT"
+        export PATH="$DOTNET_ROOT:$PATH"
+        curl -fsSL --retry 3 --retry-delay 2 https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
+        bash /tmp/dotnet-install.sh --channel 10.0 --install-dir "$DOTNET_ROOT" --verbose
+      else
+        echo "Using the preinstalled .NET 10 SDK."
       fi
 
       dotnet --version | grep -Eq '^10\.'
       dotnet --info
-      echo "Runner: $(uname -srm)"
       echo "Docker availability:"
       if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
         docker --version
