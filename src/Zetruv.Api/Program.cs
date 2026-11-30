@@ -351,6 +351,7 @@ if (!builder.Environment.IsProduction())
 
 builder.Services.AddScoped<GameAccountValidatorResolver>();
 builder.Services.AddScoped<GameAccountValidationService>();
+builder.Services.AddScoped<IShippingProvider, KomerceShippingCostProvider>();
 builder.Services.AddScoped<ShippingProviderResolver>();
 builder.Services.AddScoped<ShippingService>();
 builder.Services.AddScoped<ShipmentFulfillmentService>();
@@ -373,6 +374,13 @@ builder.Services.AddScoped<SiteService>();
 builder.Services.AddScoped<SiteSeeder>();
 builder.Services.AddScoped<HomepageService>();
 builder.Services.AddScoped<HomepageSeeder>();
+
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient("zetruv-rajaongkir-cost", client =>
+{
+    client.BaseAddress = new Uri("https://rajaongkir.komerce.id/api/v1/");
+    client.Timeout = TimeSpan.FromSeconds(12);
+});
 
 var app = builder.Build();
 
