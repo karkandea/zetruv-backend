@@ -87,6 +87,9 @@ public sealed class CustomerAddressesController(
         try
         {
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+                return StatusCode(503, new { code = "SHIPPING_REGION_UNAVAILABLE",
+                    message = "RajaOngkir rejected the Shipping Cost API key." });
             if (!response.IsSuccessStatusCode)
                 return StatusCode(502, new { code = "SHIPPING_REGION_UNAVAILABLE" });
             await using var stream = await response.Content.ReadAsStreamAsync(ct);
@@ -229,8 +232,16 @@ public sealed class CustomerAddressesController(
         a.Longitude = x.Longitude;
         a.UpdatedAt = DateTimeOffset.UtcNow;
     }
-    private static string? ReadString(JsonElement x, string k) =>
-        x.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+    private static string? ReadString(JsonElement x, string k)
+    {
+        if (!x.TryGetProperty(k, out var value)) return null;
+        return value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString(),
+            JsonValueKind.Number => value.GetRawText(),
+            _ => null
+        };
+    }
     private static int ReadInt(JsonElement x, string k) =>
         x.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) ? n : 0;
 }
