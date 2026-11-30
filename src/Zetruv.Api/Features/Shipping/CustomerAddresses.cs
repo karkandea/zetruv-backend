@@ -242,6 +242,11 @@ public sealed class CustomerAddressesController(
             _ => null
         };
     }
-    private static int ReadInt(JsonElement x, string k) =>
-        x.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) ? n : 0;
+    private static int ReadInt(JsonElement x, string k)
+    {
+        if (!x.TryGetProperty(k, out var value)) return 0;
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)) return number;
+        return value.ValueKind == JsonValueKind.String &&
+               int.TryParse(value.GetString(), out number) ? number : 0;
+    }
 }
