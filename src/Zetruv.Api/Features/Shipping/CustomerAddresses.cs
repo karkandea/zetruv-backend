@@ -76,28 +76,24 @@ public sealed class CustomerAddressesController(
         keyword = keyword?.Trim();
         if (keyword is null || keyword.Length is < 3 or > 80)
             return BadRequest(new { code = "INVALID_QUERY", message = "Enter at least 3 characters." });
-        var key = config["RajaOngkir:ShippingDelivery:ApiKey"];
+        var key = config["RajaOngkir:ShippingCost:ApiKey"];
         if (string.IsNullOrWhiteSpace(key))
-            return StatusCode(503, new { code = "DELIVERY_REGION_UNAVAILABLE",
-                message = "RajaOngkir Shipping Delivery API key is not configured." });
-        var production = string.Equals(config["RajaOngkir:ShippingDelivery:Environment"],
-            "production", StringComparison.OrdinalIgnoreCase);
-        var host = production ? "https://api.collaborator.komerce.id" :
-            "https://api-sandbox.collaborator.komerce.id";
+            return StatusCode(503, new { code = "SHIPPING_REGION_UNAVAILABLE",
+                message = "RajaOngkir Shipping Cost API key is not configured." });
         using var request = new HttpRequestMessage(HttpMethod.Get,
-            $"{host}/tariff/api/v1/destination/search?keyword={Uri.EscapeDataString(keyword)}");
-        request.Headers.Add("x-api-key", key);
-        var client = httpClients.CreateClient();
+            $"destination/domestic-destination?search={Uri.EscapeDataString(keyword)}&limit=40&offset=0");
+        request.Headers.TryAddWithoutValidation("key", key);
+        var client = httpClients.CreateClient("zetruv-rajaongkir-cost");
         try
         {
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
             if (!response.IsSuccessStatusCode)
-                return StatusCode(502, new { code = "DELIVERY_REGION_UNAVAILABLE" });
+                return StatusCode(502, new { code = "SHIPPING_REGION_UNAVAILABLE" });
             await using var stream = await response.Content.ReadAsStreamAsync(ct);
             using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
             if (!doc.RootElement.TryGetProperty("data", out var data) ||
                 data.ValueKind != JsonValueKind.Array)
-                return StatusCode(502, new { code = "INVALID_DELIVERY_RESPONSE" });
+                return StatusCode(502, new { code = "INVALID_SHIPPING_RESPONSE" });
             var items = data.EnumerateArray().Take(40).Select(x => new {
                 id = ReadInt(x, "id"),
                 label = ReadString(x, "label"),
@@ -107,12 +103,12 @@ public sealed class CustomerAddressesController(
                 subdistrictName = ReadString(x, "subdistrict_name"),
                 zipCode = ReadString(x, "zip_code")
             }).Where(x => x.id > 0 && !string.IsNullOrWhiteSpace(x.label)).ToList();
-            return Ok(new { items, idType = "shipping-delivery" });
+            return Ok(new { items, idType = "shipping-cost" });
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
         {
             if (ct.IsCancellationRequested) throw;
-            return StatusCode(502, new { code = "DELIVERY_REGION_UNAVAILABLE" });
+            return StatusCode(502, new { code = "SHIPPING_REGION_UNAVAILABLE" });
         }
     }
 
