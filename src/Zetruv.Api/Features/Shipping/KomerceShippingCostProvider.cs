@@ -266,10 +266,14 @@ public sealed class KomerceShippingCostProvider(
         };
     }
 
-    private static int ReadInt(JsonElement element, string property) =>
-        element.TryGetProperty(property, out var value) &&
-        value.ValueKind == JsonValueKind.Number &&
-        value.TryGetInt32(out var number) ? number : 0;
+    private static int ReadInt(JsonElement element, string property)
+    {
+        if (!element.TryGetProperty(property, out var value)) return 0;
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)) return number;
+        return value.ValueKind == JsonValueKind.String &&
+               int.TryParse(value.GetString(), NumberStyles.None,
+                   CultureInfo.InvariantCulture, out number) ? number : 0;
+    }
 
     private static decimal? ReadDecimal(JsonElement element, string property)
     {
