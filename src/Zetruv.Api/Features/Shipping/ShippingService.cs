@@ -326,13 +326,15 @@ public sealed class ShippingService(
 
     private static string? FormatAddressLine2(string? addressLine2, string? subdistrict)
     {
-        var parts = new[] { Clean(addressLine2), Clean(subdistrict) is { } area ? $"Kelurahan {area}" : null }
-            .Where(x => !string.IsNullOrWhiteSpace(x));
         var note = Clean(addressLine2);
-        var area = Clean(subdistrict);
-        if (area is null) return note is { Length: > 250 } ? note[..250] : note;
-        var areaLabel = "Kelurahan " + area;
-        if (note is null) return areaLabel.Length > 250 ? areaLabel[..250] : areaLabel;
+        var subdistrictValue = Clean(subdistrict);
+        if (subdistrictValue is null)
+            return note is { Length: > 250 } ? note[..250] : note;
+
+        var areaLabel = "Kelurahan " + subdistrictValue;
+        if (areaLabel.Length > 250) areaLabel = areaLabel[..250];
+        if (note is null) return areaLabel;
+
         var separator = " · ";
         var noteLimit = Math.Max(0, 250 - areaLabel.Length - separator.Length);
         var safeNote = note.Length > noteLimit ? note[..noteLimit].TrimEnd() : note;
