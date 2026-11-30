@@ -3,7 +3,9 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -21,6 +23,12 @@ namespace Zetruv.Api.Features.Auth
         public const string Admin = "Admin";
     }
 
+    public static class AdminAuthConstants
+    {
+        public const string SessionCookie = "__Secure-zetruv-cms-session";
+        public const string SessionPath = "/api/v1/cms";
+    }
+
     public sealed class JwtOptions
     {
         public const string SectionName = "Jwt";
@@ -28,7 +36,7 @@ namespace Zetruv.Api.Features.Auth
         public string Issuer { get; init; } = "zetruv-api";
         public string Audience { get; init; } = "zetruv-cms";
         public string Key { get; init; } = string.Empty;
-        public int ExpiryMinutes { get; init; } = 480;
+        public int ExpiryMinutes { get; init; } = 60;
     }
 
     public sealed class AdminUser
@@ -47,7 +55,7 @@ namespace Zetruv.Api.Features.Auth
     {
         private readonly JwtOptions _options = options.Value;
 
-        public LoginResponse Create(AdminUser user)
+        public AdminLoginToken Create(AdminUser user)
         {
             var expiresAt = DateTimeOffset.UtcNow.AddMinutes(_options.ExpiryMinutes);
 
@@ -69,7 +77,7 @@ namespace Zetruv.Api.Features.Auth
                 expires: expiresAt.UtcDateTime,
                 signingCredentials: credentials);
 
-            return new LoginResponse(
+            return new AdminLoginToken(
                 new JwtSecurityTokenHandler().WriteToken(token),
                 expiresAt,
                 user.Email,
@@ -123,8 +131,13 @@ namespace Zetruv.Api.Features.Auth
         [Required, EmailAddress] string Email,
         [Required, MinLength(8)] string Password);
 
-    public sealed record LoginResponse(
+    public sealed record AdminLoginToken(
         string AccessToken,
+        DateTimeOffset ExpiresAt,
+        string Email,
+        string Role);
+
+    public sealed record LoginResponse(
         DateTimeOffset ExpiresAt,
         string Email,
         string Role);
@@ -137,6 +150,7 @@ namespace Zetruv.Api.Features.Auth
         JwtTokenService tokens) : ControllerBase
     {
         [HttpPost("login")]
+        [EnableRateLimiting("admin-auth")]
         public async Task<ActionResult<LoginResponse>> Login(
             [FromBody] LoginRequest request,
             CancellationToken cancellationToken)
@@ -164,7 +178,33 @@ namespace Zetruv.Api.Features.Auth
                 return Unauthorized(new { message = "Invalid email or password." });
             }
 
-            return Ok(tokens.Create(user));
+            var login = tokens.Create(user);
+            Response.Cookies.Append(AdminAuthConstants.SessionCookie, login.AccessToken,
+                new CookieOptions
+                {
+                    HttpOnly = true,
+                    Secure = true,
+                    SameSite = SameSiteMode.Lax,
+                    Path = AdminAuthConstants.SessionPath,
+                    Expires = login.ExpiresAt,
+                    IsEssential = true
+                });
+
+            return Ok(new LoginResponse(login.ExpiresAt, login.Email, login.Role));
+        }
+
+        [HttpPost("logout")]
+        [AllowAnonymous]
+        public IActionResult Logout()
+        {
+            Response.Cookies.Delete(AdminAuthConstants.SessionCookie, new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = true,
+                SameSite = SameSiteMode.Lax,
+                Path = AdminAuthConstants.SessionPath
+            });
+            return NoContent();
         }
     }
 }
