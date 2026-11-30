@@ -47,6 +47,7 @@ done
 export ConnectionStrings__Postgres="Host=127.0.0.1;Port=${PORT};Database=${DB};Username=zetruv;Password=zetruvtest"
 export Jwt__Key='0123456789abcdef0123456789abcdef'
 export Shipping__Provider='mock'
+export Shipping__AllowMockQuotes='true'
 export GameAccountValidation__Provider='mock'
 export Payments__Provider='mock'
 export Payments__Mock__WebhookSecret='test-webhook-secret'
