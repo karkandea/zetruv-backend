@@ -47,7 +47,7 @@ CURRENT_BRANCH=$(git branch --show-current)
   exit 1
 }
 
-PREVIOUS_SHA=$(git rev-parse HEAD)
+PREVIOUS_SHA="${DEPLOY_PREVIOUS_SHA:-$(git rev-parse HEAD)}"
 PUBLISH_ROOT=/var/lib/zetruv/dev/publish
 PREVIOUS_PUBLISH_PATH=""
 if [[ "$ENVIRONMENT" == dev ]]; then
