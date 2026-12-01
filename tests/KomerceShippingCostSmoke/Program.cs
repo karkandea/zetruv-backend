@@ -33,7 +33,7 @@ handler.Reply = async request =>
         Check(request.RequestUri?.AbsolutePath.EndsWith(
             "/destination/domestic-destination", StringComparison.Ordinal) == true,
             "destination search uses Shipping Cost API endpoint");
-        return Json(200, """
+        return Json(HttpStatusCode.OK, """
         {
           "meta":{"code":200,"status":"success"},
           "data":[{
@@ -52,7 +52,7 @@ handler.Reply = async request =>
     Check(form.Contains("origin=31555") && form.Contains("destination=68423") &&
         form.Contains("weight=1000") && form.Contains("courier=jne%3Ajnt"),
         "origin, resolved destination, grams and courier list are form-encoded");
-    return Json(200, """
+    return Json(HttpStatusCode.OK, """
     {
       "meta":{"code":200,"status":"success"},
       "data":[
@@ -112,8 +112,6 @@ Console.WriteLine($"PASS: {passed} Komerce shipping contract checks.");
 
 static HttpResponseMessage Json(HttpStatusCode status, string json) =>
     new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
-
-static HttpResponseMessage Json(int status, string json) => Json((HttpStatusCode)status, json);
 
 sealed class FakeHandler : HttpMessageHandler
 {
