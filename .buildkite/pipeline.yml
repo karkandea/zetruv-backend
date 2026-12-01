@@ -1,0 +1,14 @@
+# Hosted STAGING backend build. The VPS only deploys verified artifacts.
+agents:
+  queue: "linux-small"
+env:
+  CI: "true"
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  NUGET_XMLDOC_MODE: "skip"
+steps:
+  - label: ":dotnet: Build, guards, migration check, and publish"
+    command: "bash scripts/buildkite-hosted-ci.sh"
+    timeout_in_minutes: 25
+    artifact_paths:
+      - "artifacts/backend-publish/**/*"

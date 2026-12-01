@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")/.."
+RUNTIME_DIR=$(printenv ZETRUV_RUNTIME_DIR || true)
+if [[ -z "$RUNTIME_DIR" ]]; then
+  RUNTIME_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+fi
+cd "$RUNTIME_DIR"
 
 ENVIRONMENT="${1:-}"
 case "$ENVIRONMENT" in
@@ -76,7 +80,21 @@ echo "Frontend origin: $FRONTEND_ORIGIN"
 echo "CMS origin: $CMS_ORIGIN"
 [[ -n "$CMS_ORIGIN_LEGACY" ]] && echo "Legacy CMS origin: $CMS_ORIGIN_LEGACY"
 
-docker compose --project-name "$PROJECT" --env-file .env up -d --build --remove-orphans
+HOSTED_PUBLISH_PATH=$(printenv HOSTED_PUBLISH_PATH || true)
+LEGACY_IMAGE_ROLLBACK=$(printenv LEGACY_IMAGE_ROLLBACK || true)
+if [[ "$LEGACY_IMAGE_ROLLBACK" == true ]]; then
+  echo "=== ROLLBACK TO PRE-HOSTED STAGING IMAGE (NO BUILD) ==="
+  docker compose --project-name "$PROJECT" --env-file .env up -d --no-build --remove-orphans
+elif [[ -n "$HOSTED_PUBLISH_PATH" ]]; then
+  [[ "$ENVIRONMENT" == staging ]] || { echo "Hosted artifact deployment is staging-only on this branch." >&2; exit 1; }
+  [[ -s "$HOSTED_PUBLISH_PATH/Zetruv.Api.dll" ]] || { echo "Verified hosted publish artifact is missing." >&2; exit 1; }
+  export HOSTED_PUBLISH_PATH
+  docker compose -f docker-compose.yml -f docker-compose.hosted.yml --project-name "$PROJECT" --env-file .env config --format json |
+    python3 -c 'import json,sys; s=json.load(sys.stdin)["services"]["api"]; assert s.get("build") is None; assert s.get("image")=="mcr.microsoft.com/dotnet/aspnet:10.0"; assert s.get("entrypoint")==["dotnet","/app/publish/Zetruv.Api.dll"]; assert s.get("working_dir")=="/app"; assert any(v.get("target")=="/app/publish" and v.get("read_only") for v in s["volumes"]); print("PASS: STAGING hosted runtime uses a read-only publish artifact and no VPS build")'
+  docker compose -f docker-compose.yml -f docker-compose.hosted.yml --project-name "$PROJECT" --env-file .env up -d --no-build --remove-orphans
+else
+  docker compose --project-name "$PROJECT" --env-file .env up -d --build --remove-orphans
+fi
 
 healthy=0
 for _ in $(seq 1 90); do
