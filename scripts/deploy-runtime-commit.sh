@@ -48,6 +48,8 @@ CURRENT_BRANCH=$(git branch --show-current)
 }
 
 PREVIOUS_SHA="${DEPLOY_PREVIOUS_SHA:-$(git rev-parse HEAD)}"
+ROLLBACK_ENV_SCRIPT=$(mktemp /tmp/zetruv-runtime-env.XXXXXX)
+cp scripts/deploy-runtime-env.sh "$ROLLBACK_ENV_SCRIPT"
 PUBLISH_ROOT=/var/lib/zetruv/dev/publish
 PREVIOUS_PUBLISH_PATH=""
 if [[ "$ENVIRONMENT" == dev ]]; then
@@ -88,13 +90,14 @@ rollback() {
   git reset --hard "$PREVIOUS_SHA"
   if [[ "$ENVIRONMENT" == dev ]]; then
     if [[ -n "$PREVIOUS_PUBLISH_PATH" && -s "$PREVIOUS_PUBLISH_PATH/Zetruv.Api.dll" ]]; then
-      HOSTED_PUBLISH_PATH="$PREVIOUS_PUBLISH_PATH" bash scripts/deploy-runtime-env.sh dev || echo "WARNING: hosted artifact rollback failed." >&2
+      ZETRUV_RUNTIME_DIR="$REPO_DIR" HOSTED_PUBLISH_PATH="$PREVIOUS_PUBLISH_PATH" bash "$ROLLBACK_ENV_SCRIPT" dev || echo "WARNING: hosted artifact rollback failed." >&2
     else
-      LEGACY_IMAGE_ROLLBACK=true bash scripts/deploy-runtime-env.sh dev || echo "WARNING: legacy image rollback failed." >&2
+      ZETRUV_RUNTIME_DIR="$REPO_DIR" LEGACY_IMAGE_ROLLBACK=true bash "$ROLLBACK_ENV_SCRIPT" dev || echo "WARNING: legacy image rollback failed." >&2
     fi
-  elif ! bash scripts/deploy-runtime-env.sh "$ENVIRONMENT"; then
+  elif ! ZETRUV_RUNTIME_DIR="$REPO_DIR" bash "$ROLLBACK_ENV_SCRIPT" "$ENVIRONMENT"; then
     echo "WARNING: automatic rollback deployment also failed." >&2
   fi
+  rm -f "$ROLLBACK_ENV_SCRIPT"
   exit "$failed_status"
 }
 trap rollback ERR
@@ -108,4 +111,5 @@ if [[ "$ENVIRONMENT" == dev ]]; then
 fi
 
 trap - ERR
+rm -f "$ROLLBACK_ENV_SCRIPT"
 echo "PASS: $ENVIRONMENT deployed exact commit $EXPECTED_SHA and public health is OK"

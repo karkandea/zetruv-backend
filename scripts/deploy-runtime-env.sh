@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")/.."
+RUNTIME_DIR="${ZETRUV_RUNTIME_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
+cd "$RUNTIME_DIR"
 
 ENVIRONMENT="${1:-}"
 case "$ENVIRONMENT" in
