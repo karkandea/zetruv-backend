@@ -2146,6 +2146,9 @@ namespace Zetruv.Api.Persistence.Migrations
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
 
+                    b.Property<Guid?>("CustomerUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("District")
                         .IsRequired()
                         .HasMaxLength(120)

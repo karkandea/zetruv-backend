@@ -354,6 +354,7 @@ builder.Services.AddScoped<GameAccountValidationService>();
 builder.Services.AddScoped<IShippingProvider, KomerceShippingCostProvider>();
 builder.Services.AddScoped<ShippingProviderResolver>();
 builder.Services.AddScoped<ShippingService>();
+builder.Services.AddHostedService<ShippingQuoteCleanupService>();
 builder.Services.AddScoped<ShipmentFulfillmentService>();
 builder.Services.Configure<PaymentReconciliationOptions>(
     builder.Configuration.GetSection(PaymentReconciliationOptions.SectionName));

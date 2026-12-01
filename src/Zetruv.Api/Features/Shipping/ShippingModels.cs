@@ -25,6 +25,7 @@ public sealed class ShippingQuote
 
     [ForeignKey(nameof(Order))]
     public Guid? OrderId { get; set; }
+    public Guid? CustomerUserId { get; set; }
     public Order? Order { get; set; }
 
     [MaxLength(80)]
