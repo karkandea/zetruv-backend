@@ -38,19 +38,19 @@ else
 fi
 
 echo "=== RESTORE ==="
-dotnet restore src/Zetruv.Api/Zetruv.Api.csproj
-dotnet restore tests/XenditContractSmoke/XenditContractSmoke.csproj
-dotnet restore tests/MidtransContractSmoke/MidtransContractSmoke.csproj
+dotnet restore src/Zetruv.Api/Zetruv.Api.csproj --runtime linux-x64
+dotnet restore tests/XenditContractSmoke/XenditContractSmoke.csproj --runtime linux-x64
+dotnet restore tests/MidtransContractSmoke/MidtransContractSmoke.csproj --runtime linux-x64
 dotnet tool restore
 
 echo "=== RELEASE BUILD ==="
-dotnet build src/Zetruv.Api/Zetruv.Api.csproj --configuration Release --no-restore
+dotnet build src/Zetruv.Api/Zetruv.Api.csproj --configuration Release --no-restore --runtime linux-x64
 
 echo "=== XENDIT API V3 CONTRACT SMOKE (SYNTHETIC) ==="
-dotnet run --project tests/XenditContractSmoke/XenditContractSmoke.csproj --configuration Release --no-restore
+dotnet run --project tests/XenditContractSmoke/XenditContractSmoke.csproj --configuration Release --no-restore --runtime linux-x64
 
 echo "=== MIDTRANS SNAP CONTRACT SMOKE (SYNTHETIC) ==="
-dotnet run --project tests/MidtransContractSmoke/MidtransContractSmoke.csproj --configuration Release --no-restore
+dotnet run --project tests/MidtransContractSmoke/MidtransContractSmoke.csproj --configuration Release --no-restore --runtime linux-x64
 
 echo "=== EF MODEL MIGRATION CHECK ==="
 ConnectionStrings__Postgres='Host=127.0.0.1;Port=1;Database=unused;Username=unused;Password=unused' \
@@ -58,6 +58,7 @@ ConnectionStrings__Postgres='Host=127.0.0.1;Port=1;Database=unused;Username=unus
     --project src/Zetruv.Api/Zetruv.Api.csproj \
     --startup-project src/Zetruv.Api/Zetruv.Api.csproj \
     --configuration Release \
+    --runtime linux-x64 \
     --no-build
 
 echo "=== PRODUCTION PROVIDER / ENCRYPTION GUARDS ==="
@@ -74,6 +75,9 @@ dotnet publish src/Zetruv.Api/Zetruv.Api.csproj \
   --configuration Release \
   --no-build \
   --no-restore \
+  --runtime linux-x64 \
+  --self-contained false \
+  -p:UseAppHost=false \
   --output artifacts/backend-publish
 test -s artifacts/backend-publish/Zetruv.Api.dll
 du -sh artifacts/backend-publish
