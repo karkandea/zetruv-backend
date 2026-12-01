@@ -47,7 +47,32 @@ CURRENT_BRANCH=$(git branch --show-current)
   exit 1
 }
 
-PREVIOUS_SHA=$(git rev-parse HEAD)
+PREVIOUS_SHA="${DEPLOY_PREVIOUS_SHA:-$(git rev-parse HEAD)}"
+ROLLBACK_ENV_SCRIPT=$(mktemp /tmp/zetruv-runtime-env.XXXXXX)
+cp scripts/deploy-runtime-env.sh "$ROLLBACK_ENV_SCRIPT"
+PUBLISH_ROOT=/var/lib/zetruv/dev/publish
+PREVIOUS_PUBLISH_PATH=""
+if [[ "$ENVIRONMENT" == dev ]]; then
+  PREVIOUS_PUBLISH_PATH="$(readlink -f "$PUBLISH_ROOT/current" 2>/dev/null || true)"
+  if [[ -z "${HOSTED_PUBLISH_PATH:-}" ]]; then
+    HOSTED_PUBLISH_PATH="$PREVIOUS_PUBLISH_PATH"
+  fi
+  [[ -n "$HOSTED_PUBLISH_PATH" && -s "$HOSTED_PUBLISH_PATH/Zetruv.Api.dll" ]] || {
+    echo "No verified hosted DEV publish artifact is staged; refusing VPS build." >&2
+    exit 1
+  }
+  python3 - "$HOSTED_PUBLISH_PATH/.buildkite-artifact.json" "$EXPECTED_SHA" <<'PYMETA'
+import json,sys
+p,sha=sys.argv[1:]
+try:
+    data=json.load(open(p))
+except Exception as e:
+    raise SystemExit("Invalid hosted artifact metadata: "+str(e))
+if data.get("commit") != sha or data.get("pipeline") != "zetruv-backend-build":
+    raise SystemExit("Hosted artifact commit/pipeline does not match deployment commit")
+PYMETA
+  export HOSTED_PUBLISH_PATH
+fi
 
 echo "Fetching origin/$BRANCH..."
 git fetch origin "$BRANCH"
@@ -63,9 +88,16 @@ rollback() {
   trap - ERR
   echo "Deployment failed; rolling $ENVIRONMENT back to $PREVIOUS_SHA" >&2
   git reset --hard "$PREVIOUS_SHA"
-  if ! bash scripts/deploy-runtime-env.sh "$ENVIRONMENT"; then
+  if [[ "$ENVIRONMENT" == dev ]]; then
+    if [[ -n "$PREVIOUS_PUBLISH_PATH" && -s "$PREVIOUS_PUBLISH_PATH/Zetruv.Api.dll" ]]; then
+      ZETRUV_RUNTIME_DIR="$REPO_DIR" HOSTED_PUBLISH_PATH="$PREVIOUS_PUBLISH_PATH" bash "$ROLLBACK_ENV_SCRIPT" dev || echo "WARNING: hosted artifact rollback failed." >&2
+    else
+      ZETRUV_RUNTIME_DIR="$REPO_DIR" LEGACY_IMAGE_ROLLBACK=true bash "$ROLLBACK_ENV_SCRIPT" dev || echo "WARNING: legacy image rollback failed." >&2
+    fi
+  elif ! ZETRUV_RUNTIME_DIR="$REPO_DIR" bash "$ROLLBACK_ENV_SCRIPT" "$ENVIRONMENT"; then
     echo "WARNING: automatic rollback deployment also failed." >&2
   fi
+  rm -f "$ROLLBACK_ENV_SCRIPT"
   exit "$failed_status"
 }
 trap rollback ERR
@@ -73,6 +105,11 @@ trap rollback ERR
 git reset --hard "$EXPECTED_SHA"
 bash scripts/deploy-runtime-env.sh "$ENVIRONMENT"
 curl -fsS "$PUBLIC_HEALTH" >/dev/null
+if [[ "$ENVIRONMENT" == dev ]]; then
+  mkdir -p "$PUBLISH_ROOT"
+  ln -sfn "$HOSTED_PUBLISH_PATH" "$PUBLISH_ROOT/current"
+fi
 
 trap - ERR
+rm -f "$ROLLBACK_ENV_SCRIPT"
 echo "PASS: $ENVIRONMENT deployed exact commit $EXPECTED_SHA and public health is OK"

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")/.."
+RUNTIME_DIR="${ZETRUV_RUNTIME_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
+cd "$RUNTIME_DIR"
 
 ENVIRONMENT="${1:-}"
 case "$ENVIRONMENT" in
@@ -87,7 +88,23 @@ echo "Frontend origin: $FRONTEND_ORIGIN"
 echo "CMS origin: $CMS_ORIGIN"
 [[ -n "$CMS_ORIGIN_LEGACY" ]] && echo "Legacy CMS origin: $CMS_ORIGIN_LEGACY"
 
-docker compose --project-name "$PROJECT" --env-file .env up -d --build --remove-orphans
+if [[ "$ENVIRONMENT" == dev ]]; then
+  if [[ "${LEGACY_IMAGE_ROLLBACK:-false}" == true ]]; then
+    echo "=== ROLLBACK TO PRE-HOSTED DEV IMAGE (NO BUILD) ==="
+    docker compose --project-name "$PROJECT" --env-file .env up -d --no-build --remove-orphans
+  else
+    [[ -n "${HOSTED_PUBLISH_PATH:-}" && -s "$HOSTED_PUBLISH_PATH/Zetruv.Api.dll" ]] || {
+      echo "DEV deployment requires a verified hosted publish artifact; local builds are disabled." >&2
+      exit 1
+    }
+    export HOSTED_PUBLISH_PATH
+    docker compose -f docker-compose.yml -f docker-compose.hosted.yml --project-name "$PROJECT" --env-file .env config --format json |
+      python3 -c 'import json,sys; s=json.load(sys.stdin)["services"]["api"]; assert s.get("build") is None; assert s.get("image")=="mcr.microsoft.com/dotnet/aspnet:10.0"; assert s.get("entrypoint")==["dotnet","Zetruv.Api.dll"]; print("PASS: DEV hosted runtime config contains no Docker build")'
+    docker compose -f docker-compose.yml -f docker-compose.hosted.yml --project-name "$PROJECT" --env-file .env up -d --no-build --remove-orphans
+  fi
+else
+  docker compose --project-name "$PROJECT" --env-file .env up -d --build --remove-orphans
+fi
 
 healthy=0
 for _ in $(seq 1 90); do

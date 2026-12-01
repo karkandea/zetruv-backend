@@ -1,0 +1,9 @@
+# DEV runtime overlay: run a prebuilt .NET publish artifact.
+# The hosted agent compiles; this VPS only mounts the verified publish directory.
+services:
+  api:
+    image: mcr.microsoft.com/dotnet/aspnet:10.0
+    build: !reset null
+    entrypoint: ["dotnet", "Zetruv.Api.dll"]
+    volumes:
+      - ${HOSTED_PUBLISH_PATH:?HOSTED_PUBLISH_PATH is required}:/app:ro
