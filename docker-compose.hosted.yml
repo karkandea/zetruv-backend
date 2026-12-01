@@ -1,0 +1,9 @@
+# STAGING runtime overlay: mount the verified publish artifact below writable /app.
+services:
+  api:
+    image: mcr.microsoft.com/dotnet/aspnet:10.0
+    build: !reset null
+    working_dir: /app
+    entrypoint: ["dotnet", "/app/publish/Zetruv.Api.dll"]
+    volumes:
+      - ${HOSTED_PUBLISH_PATH:?HOSTED_PUBLISH_PATH is required}:/app/publish:ro
