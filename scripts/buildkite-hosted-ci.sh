@@ -73,8 +73,6 @@ echo "=== PUBLISH HOSTED ARTIFACT ==="
 mkdir -p artifacts
 dotnet publish src/Zetruv.Api/Zetruv.Api.csproj \
   --configuration Release \
-  --no-build \
-  --no-restore \
   --runtime linux-x64 \
   --self-contained false \
   -p:UseAppHost=false \
