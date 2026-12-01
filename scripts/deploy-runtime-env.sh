@@ -99,7 +99,7 @@ if [[ "$ENVIRONMENT" == dev ]]; then
     }
     export HOSTED_PUBLISH_PATH
     docker compose -f docker-compose.yml -f docker-compose.hosted.yml --project-name "$PROJECT" --env-file .env config --format json |
-      python3 -c 'import json,sys; s=json.load(sys.stdin)["services"]["api"]; assert s.get("build") is None; assert s.get("image")=="mcr.microsoft.com/dotnet/aspnet:10.0"; assert s.get("entrypoint")==["dotnet","Zetruv.Api.dll"]; print("PASS: DEV hosted runtime config contains no Docker build")'
+      python3 -c 'import json,sys; s=json.load(sys.stdin)["services"]["api"]; assert s.get("build") is None; assert s.get("image")=="mcr.microsoft.com/dotnet/aspnet:10.0"; assert s.get("entrypoint")==["dotnet","/app/publish/Zetruv.Api.dll"]; assert s.get("working_dir")=="/app"; assert any(v.get("target")=="/app/publish" and v.get("read_only") for v in s["volumes"]); assert any(v.get("target")=="/app/media" for v in s["volumes"]); print("PASS: DEV hosted runtime config contains no Docker build; publish is read-only and media volume remains writable")'
     docker compose -f docker-compose.yml -f docker-compose.hosted.yml --project-name "$PROJECT" --env-file .env up -d --no-build --remove-orphans
   fi
 else
