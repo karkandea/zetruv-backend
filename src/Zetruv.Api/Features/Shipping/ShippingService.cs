@@ -1,6 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
+using System.IdentityModel.Tokens.Jwt;
+using Zetruv.Api.Features.Auth;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Zetruv.Api.Features.Catalog;
@@ -11,15 +14,17 @@ namespace Zetruv.Api.Features.Shipping;
 public sealed record CreateShippingQuotesResult(
     CreateShippingQuotesResponse? Response,
     string? Error,
-    bool IsConfigurationError = false)
+    bool IsConfigurationError = false,
+    bool IsUnavailable = false)
 {
     public static CreateShippingQuotesResult Success(CreateShippingQuotesResponse response) =>
         new(response, null);
 
     public static CreateShippingQuotesResult Failure(
         string error,
-        bool isConfigurationError = false) =>
-        new(null, error, isConfigurationError);
+        bool isConfigurationError = false,
+        bool isUnavailable = false) =>
+        new(null, error, isConfigurationError, isUnavailable);
 }
 
 public sealed class ShippingService(
@@ -28,6 +33,7 @@ public sealed class ShippingService(
 {
     public async Task<CreateShippingQuotesResult> CreateQuotesAsync(
         CreateShippingQuotesRequest request,
+        Guid customerId,
         CancellationToken cancellationToken = default)
     {
         var items = request.Items;
@@ -124,13 +130,26 @@ public sealed class ShippingService(
                 isConfigurationError: true);
         }
 
-        var providerRates = await provider.QuoteAsync(
-            new ShippingProviderQuoteRequest(
-                (int)totalWeightGrams,
-                address.City,
-                address.Province,
-                address.PostalCode),
-            cancellationToken);
+        IReadOnlyList<ShippingProviderRate> providerRates;
+        try
+        {
+            providerRates = await provider.QuoteAsync(
+                new ShippingProviderQuoteRequest(
+                    (int)totalWeightGrams,
+                    address.City,
+                    address.Province,
+                    address.PostalCode,
+                    address.District,
+                    address.Subdistrict),
+                cancellationToken);
+        }
+        catch (ShippingProviderException exception)
+        {
+            return CreateShippingQuotesResult.Failure(
+                exception.Message,
+                isConfigurationError: exception.IsConfigurationError,
+                isUnavailable: true);
+        }
 
         if (providerRates.Count == 0)
         {
@@ -154,6 +173,7 @@ public sealed class ShippingService(
 
             quotes.Add(new ShippingQuote
             {
+                CustomerUserId = customerId,
                 Provider = provider.Name,
                 ProviderReference = Clean(rate.ProviderReference),
                 ServiceCode = rate.ServiceCode.Trim(),
@@ -166,7 +186,7 @@ public sealed class ShippingService(
                 RecipientName = address.RecipientName,
                 Phone = address.Phone,
                 AddressLine1 = address.AddressLine1,
-                AddressLine2 = address.AddressLine2,
+                AddressLine2 = FormatAddressLine2(address.AddressLine2, address.Subdistrict),
                 District = address.District,
                 City = address.City,
                 Province = address.Province,
@@ -204,16 +224,21 @@ public sealed class ShippingService(
 
     public async Task<CheckoutShippingQuote?> GetCheckoutQuoteAsync(
         Guid quoteId,
+        Guid customerId,
         IReadOnlyList<ShippingQuoteItemRequest> merchandiseItems,
         DateTimeOffset now,
         CancellationToken cancellationToken = default)
     {
+        var provider = resolver.Resolve();
+        if (provider is null) return null;
         var fingerprint = CreateCartFingerprint(merchandiseItems);
 
         return await db.Set<ShippingQuote>()
             .AsNoTracking()
             .Where(x =>
                 x.Id == quoteId &&
+                x.CustomerUserId == customerId &&
+                x.Provider == provider.Name &&
                 x.OrderId == null &&
                 x.ConsumedAt == null &&
                 x.ExpiresAt > now &&
@@ -243,18 +268,31 @@ public sealed class ShippingService(
     public async Task<bool> ClaimQuoteAsync(
         Guid quoteId,
         Guid orderId,
+        Guid customerId,
         DateTimeOffset now,
         CancellationToken cancellationToken = default)
     {
+        var provider = resolver.Resolve();
+        if (provider is null) return false;
         var affected = await db.Set<ShippingQuote>()
             .Where(x =>
                 x.Id == quoteId &&
+                x.CustomerUserId == customerId &&
+                x.Provider == provider.Name &&
                 x.OrderId == null &&
                 x.ConsumedAt == null &&
                 x.ExpiresAt > now)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(x => x.OrderId, orderId)
-                .SetProperty(x => x.ConsumedAt, now),
+                .SetProperty(x => x.ConsumedAt, now)
+                .SetProperty(x => x.RecipientName, "")
+                .SetProperty(x => x.Phone, "")
+                .SetProperty(x => x.AddressLine1, "")
+                .SetProperty(x => x.AddressLine2, (string?)null)
+                .SetProperty(x => x.District, "")
+                .SetProperty(x => x.City, "")
+                .SetProperty(x => x.Province, "")
+                .SetProperty(x => x.PostalCode, ""),
                 cancellationToken);
 
         return affected == 1;
@@ -289,6 +327,7 @@ public sealed class ShippingService(
         var city = Clean(address.City);
         var province = Clean(address.Province);
         var postalCode = Clean(address.PostalCode);
+        var subdistrict = Clean(address.Subdistrict);
 
         if (recipientName is null || phone is null || addressLine1 is null ||
             district is null || city is null || province is null || postalCode is null)
@@ -304,7 +343,25 @@ public sealed class ShippingService(
             district,
             city,
             province,
-            postalCode);
+            postalCode,
+            subdistrict);
+    }
+
+    private static string? FormatAddressLine2(string? addressLine2, string? subdistrict)
+    {
+        var note = Clean(addressLine2);
+        var subdistrictValue = Clean(subdistrict);
+        if (subdistrictValue is null)
+            return note is { Length: > 250 } ? note[..250] : note;
+
+        var areaLabel = "Kelurahan " + subdistrictValue;
+        if (areaLabel.Length > 250) areaLabel = areaLabel[..250];
+        if (note is null) return areaLabel;
+
+        var separator = " · ";
+        var noteLimit = Math.Max(0, 250 - areaLabel.Length - separator.Length);
+        var safeNote = note.Length > noteLimit ? note[..noteLimit].TrimEnd() : note;
+        return safeNote.Length == 0 ? areaLabel : safeNote + separator + areaLabel;
     }
 
     private static string? Clean(string? value) =>
@@ -313,21 +370,27 @@ public sealed class ShippingService(
 
 [ApiController]
 [Route("api/v1/shipping")]
-public sealed class ShippingController(ShippingService shippingService) : ControllerBase
+public sealed class ShippingController(ShippingService shippingService, ZetruvDbContext db) : ControllerBase
 {
     [HttpPost("quotes")]
+    [Authorize(AuthenticationSchemes = CustomerAuthConstants.Scheme)]
     [EnableRateLimiting("shipping-quote")]
     public async Task<ActionResult<CreateShippingQuotesResponse>> CreateQuotes(
         CreateShippingQuotesRequest request,
         CancellationToken cancellationToken)
     {
-        var result = await shippingService.CreateQuotesAsync(request, cancellationToken);
+        Response.Headers.CacheControl = "private, no-store";
+        if (!Guid.TryParse(User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var customerId))
+            return Unauthorized();
+        if (!await db.CustomerUsers.AsNoTracking().AnyAsync(x => x.Id == customerId && x.IsActive && x.EmailVerifiedAt != null, cancellationToken))
+            return Unauthorized();
+        var result = await shippingService.CreateQuotesAsync(request, customerId, cancellationToken);
         if (result.Response is not null)
         {
             return Ok(result.Response);
         }
 
-        if (result.IsConfigurationError)
+        if (result.IsConfigurationError || result.IsUnavailable)
         {
             return StatusCode(
                 StatusCodes.Status503ServiceUnavailable,

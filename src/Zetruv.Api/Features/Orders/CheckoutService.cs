@@ -302,6 +302,8 @@ public sealed class CheckoutService(
         CheckoutShippingQuote? shippingQuote = null;
         if (merchandiseItems.Count > 0)
         {
+            if (!customerUserId.HasValue)
+                return CreateCheckoutOrderResult.Failure("A verified customer account is required for merchandise checkout.");
             if (!request.ShippingQuoteId.HasValue)
             {
                 return CreateCheckoutOrderResult.Failure(
@@ -310,6 +312,7 @@ public sealed class CheckoutService(
 
             shippingQuote = await shippingService.GetCheckoutQuoteAsync(
                 request.ShippingQuoteId.Value,
+                customerUserId.Value,
                 merchandiseItems,
                 now,
                 cancellationToken);
@@ -617,6 +620,7 @@ public sealed class CheckoutService(
             var claimed = await shippingService.ClaimQuoteAsync(
                 shippingQuote.Id,
                 order.Id,
+                customerUserId!.Value,
                 now,
                 cancellationToken);
 

@@ -88,6 +88,17 @@ builder.Services.AddRateLimiter(options =>
                 AutoReplenishment = true
             }));
 
+    options.AddPolicy("cms-auth", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+
     options.AddPolicy("customer-auth", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: (httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown")
@@ -224,7 +235,26 @@ builder.Services
             ValidAudience = jwtOptions.Audience,
             IssuerSigningKey = new SymmetricSecurityKey(
                 Encoding.UTF8.GetBytes(jwtOptions.Key)),
-            ClockSkew = TimeSpan.FromMinutes(1)
+            ClockSkew = TimeSpan.FromMinutes(1),
+            RoleClaimType = System.Security.Claims.ClaimTypes.Role
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var principal = context.Principal;
+                if (!Guid.TryParse(principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? principal?.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value, out var adminId))
+                {
+                    context.Fail("Invalid CMS session.");
+                    return;
+                }
+                var db = context.HttpContext.RequestServices.GetRequiredService<ZetruvDbContext>();
+                var active = await db.AdminUsers.AsNoTracking().AnyAsync(
+                    a => a.Id == adminId && a.IsActive && a.Role == AdminRoles.Admin,
+                    context.HttpContext.RequestAborted);
+                if (!active || principal?.IsInRole(AdminRoles.Admin) != true)
+                    context.Fail("CMS session no longer authorized.");
+            }
         };
     })
     .AddJwtBearer(CustomerAuthConstants.Scheme, options =>
@@ -351,8 +381,10 @@ if (!builder.Environment.IsProduction())
 
 builder.Services.AddScoped<GameAccountValidatorResolver>();
 builder.Services.AddScoped<GameAccountValidationService>();
+builder.Services.AddScoped<IShippingProvider, KomerceShippingCostProvider>();
 builder.Services.AddScoped<ShippingProviderResolver>();
 builder.Services.AddScoped<ShippingService>();
+builder.Services.AddHostedService<ShippingQuoteCleanupService>();
 builder.Services.AddScoped<ShipmentFulfillmentService>();
 builder.Services.Configure<PaymentReconciliationOptions>(
     builder.Configuration.GetSection(PaymentReconciliationOptions.SectionName));
@@ -373,6 +405,13 @@ builder.Services.AddScoped<SiteService>();
 builder.Services.AddScoped<SiteSeeder>();
 builder.Services.AddScoped<HomepageService>();
 builder.Services.AddScoped<HomepageSeeder>();
+
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient("zetruv-rajaongkir-cost", client =>
+{
+    client.BaseAddress = new Uri("https://rajaongkir.komerce.id/api/v1/");
+    client.Timeout = TimeSpan.FromSeconds(12);
+});
 
 var app = builder.Build();
 

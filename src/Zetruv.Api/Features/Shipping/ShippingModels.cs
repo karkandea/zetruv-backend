@@ -25,6 +25,7 @@ public sealed class ShippingQuote
 
     [ForeignKey(nameof(Order))]
     public Guid? OrderId { get; set; }
+    public Guid? CustomerUserId { get; set; }
     public Order? Order { get; set; }
 
     [MaxLength(80)]
@@ -162,7 +163,8 @@ public sealed record ShippingAddressRequest(
     [Required, MaxLength(120)] string District,
     [Required, MaxLength(120)] string City,
     [Required, MaxLength(120)] string Province,
-    [Required, RegularExpression("^[0-9]{5}$")] string PostalCode);
+    [Required, RegularExpression("^[0-9]{5}$")] string PostalCode,
+    [MaxLength(120)] string? Subdistrict = null);
 
 public sealed record CreateShippingQuotesRequest(
     [Required] ShippingAddressRequest Address,
@@ -187,7 +189,9 @@ public sealed record ShippingProviderQuoteRequest(
     int TotalWeightGrams,
     string City,
     string Province,
-    string PostalCode);
+    string PostalCode,
+    string District,
+    string? Subdistrict);
 
 public sealed record ShippingProviderRate(
     string ServiceCode,
@@ -246,6 +250,12 @@ public sealed class ShippingProviderResolver(
     {
         var configuredProvider = configuration["Shipping:Provider"]?.Trim();
         if (string.IsNullOrWhiteSpace(configuredProvider))
+        {
+            return null;
+        }
+
+        if (string.Equals(configuredProvider, "mock", StringComparison.OrdinalIgnoreCase) &&
+            !configuration.GetValue<bool>("Shipping:AllowMockQuotes"))
         {
             return null;
         }

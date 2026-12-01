@@ -35,6 +35,8 @@ jobs:
         run: dotnet run --project tests/XenditContractSmoke/XenditContractSmoke.csproj --configuration Release
       - name: Midtrans Snap Sandbox adapter contract smoke (synthetic)
         run: dotnet run --project tests/MidtransContractSmoke/MidtransContractSmoke.csproj --configuration Release
+      - name: Komerce Shipping Cost API adapter contract smoke (synthetic)
+        run: dotnet run --project tests/KomerceShippingCostSmoke/KomerceShippingCostSmoke.csproj --configuration Release
       - name: Verify EF model is migrated
         env:
           ConnectionStrings__Postgres: Host=127.0.0.1;Port=1;Database=unused;Username=unused;Password=unused

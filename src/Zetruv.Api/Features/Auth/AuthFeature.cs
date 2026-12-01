@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -28,7 +29,7 @@ namespace Zetruv.Api.Features.Auth
         public string Issuer { get; init; } = "zetruv-api";
         public string Audience { get; init; } = "zetruv-cms";
         public string Key { get; init; } = string.Empty;
-        public int ExpiryMinutes { get; init; } = 480;
+        public int ExpiryMinutes { get; init; } = 120;
     }
 
     public sealed class AdminUser
@@ -49,7 +50,7 @@ namespace Zetruv.Api.Features.Auth
 
         public LoginResponse Create(AdminUser user)
         {
-            var expiresAt = DateTimeOffset.UtcNow.AddMinutes(_options.ExpiryMinutes);
+            var expiresAt = DateTimeOffset.UtcNow.AddMinutes(Math.Clamp(_options.ExpiryMinutes, 1, 120));
 
             var claims = new[]
             {
@@ -137,6 +138,8 @@ namespace Zetruv.Api.Features.Auth
         JwtTokenService tokens) : ControllerBase
     {
         [HttpPost("login")]
+        [EnableRateLimiting("cms-auth")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         public async Task<ActionResult<LoginResponse>> Login(
             [FromBody] LoginRequest request,
             CancellationToken cancellationToken)
