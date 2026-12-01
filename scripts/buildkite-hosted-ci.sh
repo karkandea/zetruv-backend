@@ -78,5 +78,14 @@ dotnet publish src/Zetruv.Api/Zetruv.Api.csproj \
   -p:UseAppHost=false \
   --output artifacts/backend-publish
 test -s artifacts/backend-publish/Zetruv.Api.dll
+
+# docker-compose.hosted.yml bind-mounts this verified artifact at /app:ro,
+# then mounts the persistent media volume at /app/media. Keep the mountpoint
+# inside the artifact so Docker never has to mkdir inside a read-only bind.
+mkdir -p artifacts/backend-publish/media
+printf '%s\n' 'Reserved mountpoint for Zetruv persistent media volume.' > artifacts/backend-publish/media/MOUNTPOINT.txt
+test -d artifacts/backend-publish/media
+test -s artifacts/backend-publish/media/MOUNTPOINT.txt
+
 du -sh artifacts/backend-publish
 echo "=== HOSTED BACKEND PILOT PASSED ==="
