@@ -1,9 +1,10 @@
-# DEV runtime overlay: run a prebuilt .NET publish artifact.
-# The hosted agent compiles; this VPS only mounts the verified publish directory.
+# DEV runtime overlay: hosted publish output is read-only under /app/publish.
+# Keep /app writable so the existing /app/media named volume can mount.
 services:
   api:
     image: mcr.microsoft.com/dotnet/aspnet:10.0
     build: !reset null
-    entrypoint: ["dotnet", "Zetruv.Api.dll"]
+    working_dir: /app
+    entrypoint: ["dotnet", "/app/publish/Zetruv.Api.dll"]
     volumes:
-      - ${HOSTED_PUBLISH_PATH:?HOSTED_PUBLISH_PATH is required}:/app:ro
+      - ${HOSTED_PUBLISH_PATH:?HOSTED_PUBLISH_PATH is required}:/app/publish:ro
